@@ -237,7 +237,10 @@ public class MainActivity extends AppCompatActivity {
     private int getAnnouncementFrequency() {
         int howManyMinutes = DEFAULT_ANNOUNCEMENT_FREQUENCY;
         try {
-            howManyMinutes = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            int parsed = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            if (parsed > 0) {
+                howManyMinutes = parsed;
+            }
         } catch (Exception e) {
             System.out.println("Failed to parse value for announcementFrequency:\n" + e.getMessage());
             e.printStackTrace();
@@ -273,7 +276,7 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_RECORD_AUDIO_PERMISSION) {
-            permissionToRecordAccepted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            permissionToRecordAccepted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         }
         if (!permissionToRecordAccepted) {
             finish();
@@ -302,6 +305,11 @@ public class MainActivity extends AppCompatActivity {
             generatedSnd[idx++] = (byte) ((val & 0xff00) >>> 8);
         }
 
+        if (audioTrack != null) {
+            audioTrack.release();
+            audioTrack = null;
+        }
+
         // Play the generated sound
         audioTrack = new AudioTrack.Builder()
                 .setAudioFormat(new AudioFormat.Builder()
@@ -325,7 +333,9 @@ public class MainActivity extends AppCompatActivity {
 
         final EditText thresholdEditText = findViewById(R.id.thresholdEditText);
 
-        mediaRecorder = new MediaRecorder(this);
+        mediaRecorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? new MediaRecorder(this)
+                : new MediaRecorder();
         mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
         mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP);
         mediaRecorder.setOutputFile(filePath);
@@ -428,6 +438,13 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopRecording();
+        stopForegroundService();
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
         if (audioTrack != null) {
             audioTrack.release();
             audioTrack = null;
