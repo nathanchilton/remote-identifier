@@ -25,4 +25,6 @@ I designed the application to have an adjustable interval for transmitting.  For
 
 By default, it will identify immediately after it hears a transmission, if it has been longer than the specified interval since the last time it identified itself.  Then, it will not identify itself again until 10/15 minutes has elapsed.  If there is a pause in the conversation during the last minute of the interval, it will identify then, so that it isn't late.  If nobody pauses, it waits for the next pause, unless you toggle on the `Identify on time even if someone is talking` setting.  If you would like it to try to align its identifications to fractions of an hour (12:00, 12:10, 12:20, etc), you can toggle on the `Align to multiples of interval` setting.  If you find that the first word or two of the identification message gets clipped because it takes VOX a second to respond to audio, there is a `Trigger VOX with tone` setting, which will play a brief tone before transmitting your message.
 
+If the message can't be spoken (for example, because the media volume is off), the app shows the reason and tries again until it succeeds.
+
 ![image](https://github.com/nathanchilton/remote-identifier/assets/25993088/99c36caa-2108-4227-bcee-c352aa208511)

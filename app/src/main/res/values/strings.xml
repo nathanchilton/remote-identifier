@@ -8,4 +8,11 @@
     <string name="microphone_silenced">Can\'t hear the radio: Android or another app is blocking the microphone</string>
     <string name="microphone_permission_needed">The microphone permission is needed to listen to the radio</string>
     <string name="never">Never</string>
+    <string name="identification_failed">Identification failed: %1$s</string>
+    <string name="no_identification_text">There is no identification message to say</string>
+    <string name="media_volume_is_off">The media volume is off</string>
+    <string name="speech_engine_unavailable">The text-to-speech engine is missing or did not start</string>
+    <string name="speech_failed">The text-to-speech engine reported error %1$d</string>
+    <string name="speech_interrupted">The announcement was interrupted</string>
+    <string name="speech_timed_out">The text-to-speech engine did not finish</string>
 </resources>

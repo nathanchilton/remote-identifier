@@ -202,4 +202,34 @@ public class IdentificationSchedulerTest {
         }
         return scheduler.isDue(now + elapsed, minutes, false, 1, false);
     }
+
+    @Test
+    public void aFailedAnnouncementIsStillOwedAndIsRetried() {
+        talk(10 * SECOND);
+        scheduler.onFailed(now);
+        assertTrue(scheduler.isOwed());
+        quiet(9 * SECOND);
+        assertEquals(-1, lastDue);
+        quiet(2 * SECOND);
+        assertEquals(20 * SECOND, lastDue, STEP);
+    }
+
+    @Test
+    public void repeatedFailuresAreRetriedLessOften() {
+        talk(10 * SECOND);
+        for (int i = 0; i < 20; i++) {
+            scheduler.onFailed(now);
+        }
+        quiet(4 * MINUTE);
+        assertEquals(-1, lastDue);
+        quiet(2 * MINUTE);
+        assertTrue(lastDue > 0);
+    }
+
+    @Test
+    public void aFailureDoesNotResetTheTimeOfTheLastIdentification() {
+        identified();
+        scheduler.onFailed(now + 5 * MINUTE);
+        assertEquals(0, scheduler.getLastIdentification());
+    }
 }

@@ -61,6 +61,7 @@ public class SoundDetectionService extends Service {
 
     private boolean listening = false;
     private String microphoneProblem;
+    private String announcementProblem;
     private String shownProblem;
     private int level = 0;
     private long timeOfLastSound = 0;
@@ -76,7 +77,7 @@ public class SoundDetectionService extends Service {
     public void onCreate() {
         super.onCreate();
         settings = new AppSettings(this);
-        announcer = new Announcer(this, new Handler(Looper.getMainLooper()));
+        announcer = new Announcer(this, new Handler(Looper.getMainLooper()), this::onAnnouncementFinished);
         createNotificationChannels();
 
         // Obtain a WakeLock to keep the CPU running
@@ -135,8 +136,19 @@ public class SoundDetectionService extends Service {
     /** Make an announcement now, whether or not one is due. */
     void announce() {
         announcer.announce(settings.getIdentificationText(), settings.isVoxToneEnabled());
-        scheduler.onIdentified(now());
-        settings.saveIdentification(System.currentTimeMillis());
+        notifyStateListener();
+    }
+
+    private void onAnnouncementFinished(@Nullable String error) {
+        if (error == null) {
+            announcementProblem = null;
+            scheduler.onIdentified(now());
+            settings.saveIdentification(System.currentTimeMillis());
+        } else {
+            announcementProblem = getString(R.string.identification_failed, error);
+            scheduler.onFailed(now());
+        }
+        updateNotification();
         notifyStateListener();
     }
 
@@ -219,12 +231,12 @@ public class SoundDetectionService extends Service {
 
         level = peak;
         microphoneProblem = silenced ? getString(R.string.microphone_silenced) : null;
-        if (silenced) {
+        if (silenced || announcer.isBusy()) {
             scheduler.onUnknown();
         } else {
             onSound(peak > settings.getThreshold());
         }
-        if (scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
+        if (!announcer.isBusy() && scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
                 Calendar.getInstance().get(Calendar.MINUTE), settings.isIdentifyWhenBusyEnabled())) {
             announce();
         }
@@ -267,7 +279,7 @@ public class SoundDetectionService extends Service {
     /** A description of what is preventing the identification from working, or null. */
     @Nullable
     String getProblem() {
-        return microphoneProblem;
+        return announcementProblem != null ? announcementProblem : microphoneProblem;
     }
 
     int getLevel() {

@@ -15,11 +15,16 @@ class IdentificationScheduler {
     private static final long SQUELCH_TAIL_WINDOW = 30 * 1000;
     private static final long LONGEST_SQUELCH_TAIL = 3 * 1000;
 
+    private static final long FIRST_RETRY_DELAY = 10 * 1000;
+    private static final long LONGEST_RETRY_DELAY = 5 * MINUTE;
+
     private long lastIdentification = NEVER;
     private long owedSince = NEVER;
     private long quietDuration = 0;
     private long tailDuration = 0;
     private boolean owed = false;
+    private long retryDelay = 0;
+    private long retryTime = NEVER;
 
     /** Continue from the state which was saved by an earlier instance. */
     void restore(long lastIdentification, boolean owed) {
@@ -28,6 +33,8 @@ class IdentificationScheduler {
         owedSince = NEVER;
         quietDuration = 0;
         tailDuration = 0;
+        retryDelay = 0;
+        retryTime = NEVER;
     }
 
     /** Report whether the most recent stretch of audio was louder than the threshold. */
@@ -59,7 +66,7 @@ class IdentificationScheduler {
      * @param evenIfBusy  once the deadline is reached, don't wait for a pause
      */
     boolean isDue(long now, int intervalMinutes, boolean aligned, int minuteOfHour, boolean evenIfBusy) {
-        if (!owed) {
+        if (!owed || now < retryTime) {
             return false;
         }
         if (evenIfBusy && getOverdue(now, intervalMinutes) >= 0) {
@@ -93,6 +100,15 @@ class IdentificationScheduler {
         owedSince = NEVER;
         quietDuration = 0;
         tailDuration = 0;
+        retryDelay = 0;
+        retryTime = NEVER;
+    }
+
+    /** Nothing was transmitted, so the identification is still due. Try again, but less and less often. */
+    void onFailed(long now) {
+        quietDuration = 0;
+        retryDelay = Math.min(Math.max(retryDelay * 2, FIRST_RETRY_DELAY), LONGEST_RETRY_DELAY);
+        retryTime = now + retryDelay;
     }
 
     /** True if something has been transmitted since the last identification. */

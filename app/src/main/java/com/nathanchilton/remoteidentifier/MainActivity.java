@@ -86,7 +86,7 @@ public class MainActivity extends AppCompatActivity {
         testSpeech.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (service != null) {
+                if (service != null && checkIdentificationText()) {
                     Toast.makeText(getApplicationContext(), getIdentificationText(), Toast.LENGTH_SHORT).show();
                     service.announce();
                 }
@@ -259,7 +259,19 @@ public class MainActivity extends AppCompatActivity {
         unbindService(serviceConnection);
     }
 
+    private boolean checkIdentificationText() {
+        if (getIdentificationText().trim().isEmpty()) {
+            identificationText.setError(getString(R.string.no_identification_text));
+            identificationText.requestFocus();
+            return false;
+        }
+        return true;
+    }
+
     private void startListening() {
+        if (!checkIdentificationText()) {
+            return;
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, R.string.microphone_permission_needed, Toast.LENGTH_LONG).show();
