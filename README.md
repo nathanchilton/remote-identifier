@@ -28,3 +28,21 @@ By default, it will identify immediately after it hears a transmission, if it ha
 If the message can't be spoken (for example, because the media volume is off), the app shows the reason and tries again until it succeeds.
 
 ![image](https://github.com/nathanchilton/remote-identifier/assets/25993088/99c36caa-2108-4227-bcee-c352aa208511)
+
+## Building a release
+`./gradlew assembleRelease` makes an unsigned APK, which can't be installed, unless you provide a signing key. Create a key once, and keep it and its passwords somewhere safe outside of this repository. Android only installs an update over an existing copy if both are signed with the same key, so a lost key can't be replaced.
+
+```
+keytool -genkeypair -v -keystore /path/to/release.jks -alias remote-identifier -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then create a file named `keystore.properties` in the root of the project. Git ignores it, and it must never be committed.
+
+```
+storeFile=/path/to/release.jks
+storePassword=...
+keyAlias=remote-identifier
+keyPassword=...
+```
+
+On a build server, set the environment variables `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` instead.
