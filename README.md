@@ -27,6 +27,8 @@ By default, it will identify immediately after it hears a transmission, if it ha
 
 If the message can't be spoken (for example, because the media volume is off), the app shows the reason and tries again until it succeeds.
 
+The `Identification Log` button lists when the app identified, whether each announcement succeeded, and whether it was late. The app can only tell that the message was spoken, and not that the radio transmitted it.
+
 ![image](https://github.com/nathanchilton/remote-identifier/assets/25993088/99c36caa-2108-4227-bcee-c352aa208511)
 
 ## Building a release

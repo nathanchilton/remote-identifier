@@ -23,6 +23,8 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Calendar;
 
 /**
@@ -54,6 +56,7 @@ public class SoundDetectionService extends Service {
     private final IdentificationScheduler scheduler = new IdentificationScheduler();
 
     private AppSettings settings;
+    private IdentificationLog identificationLog;
     private Announcer announcer;
     private LevelMeter levelMeter;
     private PowerManager.WakeLock wakeLock;
@@ -63,6 +66,7 @@ public class SoundDetectionService extends Service {
     private String microphoneProblem;
     private String announcementProblem;
     private String shownProblem;
+    private String announcementDetail = "";
     private int level = 0;
     private long timeOfLastSound = 0;
     private int levelOfLastSound = 0;
@@ -77,8 +81,12 @@ public class SoundDetectionService extends Service {
     public void onCreate() {
         super.onCreate();
         settings = new AppSettings(this);
+        identificationLog = new IdentificationLog(getFilesDir());
         announcer = new Announcer(this, new Handler(Looper.getMainLooper()), this::onAnnouncementFinished);
         createNotificationChannels();
+
+        // Earlier versions saved everything they heard to this file
+        new File(getExternalFilesDir(null), "recording.3gp").delete();
 
         // Obtain a WakeLock to keep the CPU running
         PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -110,6 +118,7 @@ public class SoundDetectionService extends Service {
             Log.e(TAG, "Unable to start listening", e);
             stopListening();
             showStoppedNotification();
+            log(false, getString(R.string.log_not_resumed));
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -135,6 +144,14 @@ public class SoundDetectionService extends Service {
 
     /** Make an announcement now, whether or not one is due. */
     void announce() {
+        announce(getString(R.string.log_manual));
+    }
+
+    private void announce(String detail) {
+        if (announcer.isBusy()) {
+            return;
+        }
+        announcementDetail = detail;
         announcer.announce(settings.getIdentificationText(), settings.isVoxToneEnabled());
         notifyStateListener();
     }
@@ -148,8 +165,17 @@ public class SoundDetectionService extends Service {
             announcementProblem = getString(R.string.identification_failed, error);
             scheduler.onFailed(now());
         }
+        log(error == null, error == null ? announcementDetail : error);
         updateNotification();
         notifyStateListener();
+    }
+
+    private void log(boolean successful, String detail) {
+        try {
+            identificationLog.add(System.currentTimeMillis(), successful, detail);
+        } catch (IOException e) {
+            Log.e(TAG, "Unable to write to the identification log", e);
+        }
     }
 
     private void startListening(boolean restarted) {
@@ -238,7 +264,8 @@ public class SoundDetectionService extends Service {
         }
         if (!announcer.isBusy() && scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
                 Calendar.getInstance().get(Calendar.MINUTE), settings.isIdentifyWhenBusyEnabled())) {
-            announce();
+            long overdue = scheduler.getOverdue(now(), settings.getAnnouncementFrequency()) / 1000;
+            announce(overdue > 0 ? getString(R.string.log_late, overdue) : "");
         }
         updateNotification();
         notifyStateListener();

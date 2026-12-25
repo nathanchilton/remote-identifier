@@ -15,4 +15,12 @@
     <string name="speech_failed">The text-to-speech engine reported error %1$d</string>
     <string name="speech_interrupted">The announcement was interrupted</string>
     <string name="speech_timed_out">The text-to-speech engine did not finish</string>
+    <string name="identification_log">Identification Log</string>
+    <string name="log_identified">Identified</string>
+    <string name="log_failed">FAILED</string>
+    <string name="log_manual">Test Speech was pressed</string>
+    <string name="log_late">%1$d seconds late</string>
+    <string name="log_not_resumed">Listening stopped, because Android didn\'t allow it to resume</string>
+    <string name="log_empty">Nothing has been identified yet.</string>
+    <string name="log_unreadable">The log could not be read: %1$s</string>
 </resources>
