@@ -207,6 +207,7 @@ public class SoundDetectionService extends Service {
     private void onMicrophoneError(String message) {
         closeMicrophone();
         microphoneProblem = getString(R.string.microphone_unavailable, message);
+        scheduler.onUnknown();
         handler.postDelayed(openMicrophone, MICROPHONE_RETRY_DELAY);
         updateNotification();
         notifyStateListener();
@@ -218,8 +219,14 @@ public class SoundDetectionService extends Service {
 
         level = peak;
         microphoneProblem = silenced ? getString(R.string.microphone_silenced) : null;
-        if (!silenced) {
+        if (silenced) {
+            scheduler.onUnknown();
+        } else {
             onSound(peak > settings.getThreshold());
+        }
+        if (scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
+                Calendar.getInstance().get(Calendar.MINUTE), settings.isIdentifyWhenBusyEnabled())) {
+            announce();
         }
         updateNotification();
         notifyStateListener();
@@ -234,10 +241,6 @@ public class SoundDetectionService extends Service {
         }
         if (scheduler.isOwed() != wasOwed) {
             settings.setIdentificationOwed(scheduler.isOwed());
-        }
-        if (scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
-                Calendar.getInstance().get(Calendar.MINUTE))) {
-            announce();
         }
     }
 

@@ -173,6 +173,12 @@
         android:layout_height="wrap_content"
         android:text="Trigger VOX with tone:" />
 
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/identifyWhenBusy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Identify on time even if someone is talking:" />
+
     <View
         android:id="@+id/divider"
         android:layout_width="match_parent"

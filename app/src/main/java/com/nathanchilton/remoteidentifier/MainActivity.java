@@ -40,6 +40,7 @@ public class MainActivity extends AppCompatActivity {
     TextView soundHeardSinceLastId;
     MaterialSwitch voxTone;
     MaterialSwitch timeAlignment;
+    MaterialSwitch identifyWhenBusy;
     private TextView timestampTextView;
     private AppSettings settings;
     private SoundDetectionService service;
@@ -75,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
         soundHeardSinceLastId = findViewById(R.id.soundHeardSinceLastId);
         timeAlignment = findViewById(R.id.timeAlignment);
         voxTone = findViewById(R.id.voxTone);
+        identifyWhenBusy = findViewById(R.id.identifyWhenBusy);
 
         ActivityCompat.requestPermissions(this, permissions, REQUEST_RECORD_AUDIO_PERMISSION);
 
@@ -172,6 +174,13 @@ public class MainActivity extends AppCompatActivity {
                 saveSettings();
             }
         });
+
+        identifyWhenBusy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveSettings();
+            }
+        });
     }
 
     public void loadSettings() {
@@ -180,6 +189,7 @@ public class MainActivity extends AppCompatActivity {
         identificationText.setText(settings.getIdentificationText());
         voxTone.setChecked(settings.isVoxToneEnabled());
         timeAlignment.setChecked(settings.isTimeAlignmentEnabled());
+        identifyWhenBusy.setChecked(settings.isIdentifyWhenBusyEnabled());
     }
 
     public void saveSettings() {
@@ -189,6 +199,7 @@ public class MainActivity extends AppCompatActivity {
         editor.putString("identificationText", getIdentificationText());
         editor.putBoolean("voxTone", voxTone.isChecked());
         editor.putBoolean("timeAlignment", timeAlignment.isChecked());
+        editor.putBoolean("identifyWhenBusy", identifyWhenBusy.isChecked());
 
         editor.apply();
     }

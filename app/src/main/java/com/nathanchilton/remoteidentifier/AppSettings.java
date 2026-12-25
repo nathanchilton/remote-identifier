@@ -44,6 +44,10 @@ class AppSettings {
         return preferences.getBoolean("timeAlignment", false);
     }
 
+    boolean isIdentifyWhenBusyEnabled() {
+        return preferences.getBoolean("identifyWhenBusy", false);
+    }
+
     /**
      * True from when the user starts listening until they stop it. If this is set while the service
      * is not running, then something other than the user stopped it.

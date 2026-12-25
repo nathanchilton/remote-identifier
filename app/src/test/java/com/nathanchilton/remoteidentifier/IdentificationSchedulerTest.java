@@ -18,6 +18,7 @@ public class IdentificationSchedulerTest {
     private final IdentificationScheduler scheduler = new IdentificationScheduler();
     private final int interval = 10;
     private boolean aligned = false;
+    private boolean evenIfBusy = false;
     private long now = 0;
     private long lastDue = -1;
 
@@ -34,7 +35,7 @@ public class IdentificationSchedulerTest {
     }
 
     private boolean isDue() {
-        return scheduler.isDue(now, interval, aligned, (int) (now / MINUTE % 60));
+        return scheduler.isDue(now, interval, aligned, (int) (now / MINUTE % 60), evenIfBusy);
     }
 
     private void talk(long duration) {
@@ -60,14 +61,14 @@ public class IdentificationSchedulerTest {
         talk(10 * SECOND);
         assertEquals(-1, lastDue);
         quiet(3 * SECOND);
-        assertEquals(12 * SECOND, lastDue);
+        assertEquals(11.5 * SECOND, lastDue, STEP);
     }
 
     @Test
     public void doesNotIdentifyAgainWhileNothingElseIsHeard() {
         talk(10 * SECOND);
         quiet(60 * MINUTE);
-        assertEquals(12 * SECOND, lastDue);
+        assertEquals(11.5 * SECOND, lastDue, STEP);
     }
 
     @Test
@@ -87,7 +88,7 @@ public class IdentificationSchedulerTest {
         quiet(2 * MINUTE);
         talk(MINUTE);
         quiet(10 * MINUTE);
-        assertEquals(10 * MINUTE, lastDue);
+        assertEquals(10 * MINUTE, lastDue, 2 * SECOND);
     }
 
     @Test
@@ -98,5 +99,107 @@ public class IdentificationSchedulerTest {
         quiet(3 * SECOND);
         assertTrue(lastDue > 0);
         assertFalse(scheduler.isOwed());
+    }
+
+    @Test
+    public void usesAPauseShortlyBeforeTheDeadline() {
+        identified();
+        quiet(2 * MINUTE);
+        talk(7 * MINUTE + 20 * SECOND);
+        quiet(3 * SECOND);
+        talk(5 * MINUTE);
+        assertEquals(9 * MINUTE + 21.5 * SECOND, lastDue, STEP);
+    }
+
+    @Test
+    public void doesNotUseAPauseLongBeforeTheDeadline() {
+        identified();
+        quiet(2 * MINUTE);
+        talk(MINUTE);
+        quiet(5 * MINUTE);
+        assertEquals(-1, lastDue);
+    }
+
+    @Test
+    public void countsATransmissionWithinAMinuteOfTheIdentification() {
+        identified();
+        quiet(35 * SECOND);
+        talk(5 * SECOND);
+        quiet(20 * MINUTE);
+        assertEquals(9 * MINUTE, lastDue, STEP);
+    }
+
+    @Test
+    public void countsATransmissionRightAfterTheIdentification() {
+        identified();
+        quiet(2 * SECOND);
+        talk(8 * SECOND);
+        quiet(20 * MINUTE);
+        assertEquals(9 * MINUTE, lastDue, STEP);
+    }
+
+    @Test
+    public void waitsForAPauseUnlessToldOtherwise() {
+        identified();
+        quiet(2 * MINUTE);
+        talk(20 * MINUTE);
+        assertEquals(-1, lastDue);
+        quiet(3 * SECOND);
+        assertEquals(22 * MINUTE + 1.5 * SECOND, lastDue, STEP);
+    }
+
+    @Test
+    public void canIdentifyAtTheDeadlineWithoutAPause() {
+        evenIfBusy = true;
+        identified();
+        quiet(2 * MINUTE);
+        talk(11 * MINUTE);
+        assertEquals(12 * MINUTE, lastDue, STEP); // ten minutes after the conversation started
+    }
+
+    @Test
+    public void doesNotInterruptTheFirstTransmissionAfterALongSilence() {
+        evenIfBusy = true;
+        identified();
+        quiet(60 * MINUTE);
+        talk(MINUTE);
+        assertEquals(-1, lastDue);
+        quiet(3 * SECOND);
+        assertEquals(61 * MINUTE + 1.5 * SECOND, lastDue, STEP);
+    }
+
+    @Test
+    public void alignmentIsNotSpoiledByStartingEarly() {
+        aligned = true;
+        identified();
+        quiet(2 * MINUTE);
+        talk(MINUTE);
+        quiet(6 * MINUTE + 50 * SECOND);
+        assertEquals(-1, lastDue);
+        quiet(MINUTE);
+        assertEquals(10 * MINUTE, lastDue, STEP);
+    }
+
+    @Test
+    public void doesNotMistakeAnUnknownLevelForAPause() {
+        talk(10 * SECOND);
+        quiet(SECOND);
+        scheduler.onUnknown();
+        quiet(SECOND);
+        assertEquals(-1, lastDue);
+    }
+
+    @Test
+    public void aOneMinuteIntervalDoesNotRepeatImmediately() {
+        assertFalse(isDueAfter(30 * SECOND, 1));
+        assertTrue(isDueAfter(54 * SECOND, 1));
+    }
+
+    private boolean isDueAfter(long elapsed, int minutes) {
+        scheduler.restore(now, true);
+        for (long i = 0; i < elapsed; i += STEP) {
+            scheduler.onSample(now + i, STEP, false);
+        }
+        return scheduler.isDue(now + elapsed, minutes, false, 1, false);
     }
 }
