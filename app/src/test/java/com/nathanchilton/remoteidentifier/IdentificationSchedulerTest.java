@@ -232,4 +232,13 @@ public class IdentificationSchedulerTest {
         scheduler.onFailed(now + 5 * MINUTE);
         assertEquals(0, scheduler.getLastIdentification());
     }
+
+    @Test
+    public void restartBeforeTheFirstIdentificationIsNotReportedAsLate() {
+        IdentificationScheduler restarted = new IdentificationScheduler();
+        restarted.restore(IdentificationScheduler.NEVER, true);
+        assertEquals(0, restarted.getOverdue(100_000, 10));
+        restarted.onSample(100_000, 2000, false);
+        assertTrue(restarted.isDue(102_000, 10, false, 5, false));
+    }
 }

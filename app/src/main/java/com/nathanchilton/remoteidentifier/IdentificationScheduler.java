@@ -91,7 +91,12 @@ class IdentificationScheduler {
      * then, whichever is later.
      */
     long getOverdue(long now, int intervalMinutes) {
-        return now - Math.max(lastIdentification, owedSince) - intervalMinutes * MINUTE;
+        long start = Math.max(lastIdentification, owedSince);
+        if (start == NEVER) {
+            // Restarted before the first identification, so it's due but not known to be late
+            return 0;
+        }
+        return now - start - intervalMinutes * MINUTE;
     }
 
     void onIdentified(long now) {
