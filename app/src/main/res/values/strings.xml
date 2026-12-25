@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">RemoteID</string>
+    <string name="listening">Listening…</string>
+    <string name="not_listening">Not listening.</string>
+    <string name="listening_stopped">Listening stopped</string>
+    <string name="listening_interrupted">The repeater is not being identified. Open the app and press Start Listening.</string>
+    <string name="microphone_unavailable">Can\'t hear the radio, retrying: %1$s</string>
+    <string name="microphone_silenced">Can\'t hear the radio: Android or another app is blocking the microphone</string>
+    <string name="microphone_permission_needed">The microphone permission is needed to listen to the radio</string>
+    <string name="never">Never</string>
 </resources>

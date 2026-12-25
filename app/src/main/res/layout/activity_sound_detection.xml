@@ -35,6 +35,13 @@
         android:textAppearance="@style/TextAppearance.AppCompat.Large" />
 
     <TextView
+        android:id="@+id/statusTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textStyle="bold" />
+
+    <TextView
         android:id="@+id/lastTimeLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

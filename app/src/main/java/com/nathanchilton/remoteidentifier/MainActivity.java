@@ -1,19 +1,15 @@
 package com.nathanchilton.remoteidentifier;
 
 import android.Manifest;
-import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.media.AudioFormat;
-import android.media.AudioManager;
-import android.media.AudioTrack;
-import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.PowerManager;
-import android.speech.tts.TextToSpeech;
+import android.os.IBinder;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -25,9 +21,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
-import java.io.File;
-import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -35,14 +30,9 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_RECORD_AUDIO_PERMISSION = 200;
-    private static final int SERVICE_REQUEST_CODE = 101;
-    private final String appName = "Remote Identifier"; // getString(R.string.app_name);
     private final String[] permissions = Build.VERSION.SDK_INT >= 33
             ? new String[]{Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS"}
             : new String[]{Manifest.permission.RECORD_AUDIO};
-    private final int DEFAULT_ANNOUNCEMENT_FREQUENCY = 15;
-    private final int DEFAULT_THRESHOLD = 700;
-    TextToSpeech textToSpeech;
     EditText thresholdEditText;
     EditText identificationText;
     EditText announcementFrequencyEditText;
@@ -50,26 +40,33 @@ public class MainActivity extends AppCompatActivity {
     TextView soundHeardSinceLastId;
     MaterialSwitch voxTone;
     MaterialSwitch timeAlignment;
-    SharedPreferences sharedPreferences;
-    int ONE_THOUSAND_MILLISECONDS = 1000;
-    int THIRTY_SECONDS = 30 * ONE_THOUSAND_MILLISECONDS;
-    private boolean permissionToRecordAccepted = false;
-    private MediaRecorder mediaRecorder;
     private TextView timestampTextView;
-    private long timeOfLastAnnouncement = 0;
-    private long timeOfLastSoundWhichExceededTheThreshold = 0;
-    private AudioTrack audioTrack;
-    private PowerManager.WakeLock wakeLock;
+    private AppSettings settings;
+    private SoundDetectionService service;
+
+    private final ServiceConnection serviceConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            service = ((SoundDetectionService.LocalBinder) binder).getService();
+            service.setStateListener(MainActivity.this::showState);
+            showState();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            service = null;
+            showState();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        sharedPreferences = getSharedPreferences(appName, MODE_PRIVATE);
+        settings = new AppSettings(this);
 
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_sound_detection);
 
         timestampTextView = findViewById(R.id.timestampTextView);
-        ((EditText) findViewById(R.id.thresholdEditText)).setText(String.valueOf(DEFAULT_THRESHOLD));
 
         currentAmplitude = findViewById(R.id.currentAmplitude);
         identificationText = findViewById(R.id.identificationText);
@@ -83,30 +80,13 @@ public class MainActivity extends AppCompatActivity {
 
         loadSettings();
 
-        // Obtain a WakeLock to keep the CPU running even when the screen is off
-        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
-        if (powerManager != null) {
-            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
-                    "SoundDetectionActivity:WakeLockTag");
-        }
-
-        textToSpeech = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
-            @Override
-            public void onInit(int status) {
-                if (status != TextToSpeech.ERROR) {
-                    textToSpeech.setLanguage(Locale.UK);
-                }
-            }
-        });
-
         Button testSpeech = findViewById(R.id.testSpeech);
         testSpeech.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    makeAnnouncement();
-                } catch (InterruptedException e) {
-                    Toast.makeText(getApplicationContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
+                if (service != null) {
+                    Toast.makeText(getApplicationContext(), getIdentificationText(), Toast.LENGTH_SHORT).show();
+                    service.announce();
                 }
             }
         });
@@ -114,20 +94,16 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.startButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startRecording();
-                startForegroundService();
-                findViewById(R.id.stopButton).setEnabled(true);
-                findViewById(R.id.startButton).setEnabled(false);
+                startListening();
             }
         });
 
         findViewById(R.id.stopButton).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                stopRecording();
-                stopForegroundService();
-                findViewById(R.id.stopButton).setEnabled(false);
-                findViewById(R.id.startButton).setEnabled(true);
+                if (service != null) {
+                    service.stop();
+                }
             }
         });
 
@@ -199,21 +175,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void loadSettings() {
-        int thresholdValue = sharedPreferences.getInt("threshold", DEFAULT_THRESHOLD);
-        thresholdEditText.setText(String.valueOf(thresholdValue));
-
-        int announcementFrequency = sharedPreferences.getInt("announcementFrequency", DEFAULT_ANNOUNCEMENT_FREQUENCY);
-        announcementFrequencyEditText.setText(String.valueOf(announcementFrequency));
-
-        String identificationTextString = sharedPreferences.getString("identificationText", "");
-        identificationText.setText(identificationTextString);
-
-        voxTone.setChecked(sharedPreferences.getBoolean("voxTone", false));
-        timeAlignment.setChecked(sharedPreferences.getBoolean("timeAlignment", false));
+        thresholdEditText.setText(String.valueOf(settings.getThreshold()));
+        announcementFrequencyEditText.setText(String.valueOf(settings.getAnnouncementFrequency()));
+        identificationText.setText(settings.getIdentificationText());
+        voxTone.setChecked(settings.isVoxToneEnabled());
+        timeAlignment.setChecked(settings.isTimeAlignmentEnabled());
     }
 
     public void saveSettings() {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
+        SharedPreferences.Editor editor = settings.edit();
         editor.putInt("threshold", getThreshold());
         editor.putInt("announcementFrequency", getAnnouncementFrequency());
         editor.putString("identificationText", getIdentificationText());
@@ -224,7 +194,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int getThreshold() {
-        int threshold = DEFAULT_THRESHOLD;
+        int threshold = AppSettings.DEFAULT_THRESHOLD;
         try {
             threshold = Integer.parseInt(thresholdEditText.getText().toString());
         } catch (Exception e) {
@@ -235,7 +205,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int getAnnouncementFrequency() {
-        int howManyMinutes = DEFAULT_ANNOUNCEMENT_FREQUENCY;
+        int howManyMinutes = AppSettings.DEFAULT_ANNOUNCEMENT_FREQUENCY;
         try {
             howManyMinutes = Integer.parseInt(announcementFrequencyEditText.getText().toString());
         } catch (Exception e) {
@@ -250,214 +220,90 @@ public class MainActivity extends AppCompatActivity {
         return returnValue;
     }
 
-    private void makeAnnouncement() throws InterruptedException {
-        long justBeforeMakingTheAnnouncement = System.currentTimeMillis();
-
-        // If the voxTone switch is enabled, play a tone of durationSeconds
-        if (((MaterialSwitch) findViewById(R.id.voxTone)).isChecked()) {
-            float durationSeconds = 1.0f;
-            generateAndPlayTone(440.0f, durationSeconds);
-            Thread.sleep((long) (durationSeconds * 1000));
-        }
-
-        String toSpeak = getIdentificationText();
-        Toast.makeText(getApplicationContext(), toSpeak, Toast.LENGTH_SHORT).show();
-        textToSpeech.speak(toSpeak, TextToSpeech.QUEUE_FLUSH, null, null);
-
-        // reset the timeOfLastAnnouncement to the current time
-        timeOfLastAnnouncement = System.currentTimeMillis();
-        timeOfLastSoundWhichExceededTheThreshold = justBeforeMakingTheAnnouncement;
-    }
-
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_RECORD_AUDIO_PERMISSION) {
-            permissionToRecordAccepted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        }
-        if (!permissionToRecordAccepted) {
-            finish();
-        }
-    }
-
-    private void generateAndPlayTone(float toneFrequency, float durationSeconds) throws InterruptedException {
-        final int SAMPLE_RATE = 44100; // Standard audio sample rate
-        if (toneFrequency < 1)
-            toneFrequency = 440.0f;
-
-        int numSamples = Math.round(SAMPLE_RATE * durationSeconds);
-        double[] sample = new double[numSamples];
-        byte[] generatedSnd = new byte[2 * numSamples];
-
-        // Generate the tone
-        for (int i = 0; i < numSamples; ++i) {
-            sample[i] = Math.sin(2 * Math.PI * i / (SAMPLE_RATE / toneFrequency));
-        }
-
-        // Convert the generated sample to bytes
-        int idx = 0;
-        for (final double dVal : sample) {
-            short val = (short) ((dVal * 32767)); // Convert to 16-bit PCM
-            generatedSnd[idx++] = (byte) (val & 0x00ff);
-            generatedSnd[idx++] = (byte) ((val & 0xff00) >>> 8);
-        }
-
-        // Play the generated sound
-        audioTrack = new AudioTrack.Builder()
-                .setAudioFormat(new AudioFormat.Builder()
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build())
-                .setBufferSizeInBytes(generatedSnd.length)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build();
-        audioTrack.write(generatedSnd, 0, generatedSnd.length);
-        audioTrack.play();
-    }
-
-    private void startRecording() {
-        timestampTextView.setText("Started recording...");
-
-        String fileName = "recording.3gp";
-        File outputFile = new File(getExternalFilesDir(null), fileName);
-        final String filePath = outputFile.getAbsolutePath();
-
-        final EditText thresholdEditText = findViewById(R.id.thresholdEditText);
-
-        mediaRecorder = new MediaRecorder(this);
-        mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-        mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP);
-        mediaRecorder.setOutputFile(filePath);
-        mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB);
-
-        try {
-            // Acquire the WakeLock before starting the recording
-            if (wakeLock != null && !wakeLock.isHeld()) {
-                wakeLock.acquire();
+        // The results are empty if the request was interrupted, for instance by recreating the activity
+        for (int i = 0; i < grantResults.length; i++) {
+            if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])
+                    && grantResults[i] != PackageManager.PERMISSION_GRANTED) {
+                finish();
             }
-
-            mediaRecorder.prepare();
-            mediaRecorder.start();
-
-            final Handler handler = new Handler(getMainLooper());
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    int threshold = getThreshold();
-
-                    if (mediaRecorder != null) {
-                        double amplitude = getAmplitude();
-                        currentAmplitude.setText("Current Amplitude: " + amplitude);
-                        float minutesSinceLastAnnouncement = (float) ((System.currentTimeMillis()
-                                - timeOfLastAnnouncement) / 1000 / 60);
-                        if (amplitude > threshold) {
-                            // ignore sounds for 30 seconds after the last announcement
-                            // (so the repeater's squelch tail is not interpreted as another transmission)
-
-                            if ((System.currentTimeMillis() - timeOfLastAnnouncement) > THIRTY_SECONDS) {
-                                String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-                                        .format(new Date());
-                                timestampTextView
-                                        .setText(timestamp + "\nAmplitude: " + amplitude + "\tThreshold: " + threshold);
-                                timeOfLastSoundWhichExceededTheThreshold = System.currentTimeMillis();
-                                soundHeardSinceLastId.setText("Yes");
-                            }
-                        } else {
-                            // nobody is talking, so we can make an announcement, if appropriate
-                            TextView minutesAgo = findViewById(R.id.minutesAgo);
-                            minutesAgo.setText("(" + (int) (System.currentTimeMillis() - timeOfLastSoundWhichExceededTheThreshold) / 1000
-                                    / 60
-                                    + " minutes ago.)");
-
-                            int minuteOfHour = java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE);
-                            MaterialSwitch alignment = findViewById(R.id.timeAlignment);
-
-                            // if the last sound heard was at least 1.5 seconds ago
-                            if (((System.currentTimeMillis() - 1500) > timeOfLastSoundWhichExceededTheThreshold)
-                                    // and it has been at least one minute since the last announcement
-                                    && ((timeOfLastSoundWhichExceededTheThreshold - 60 * 1000) > timeOfLastAnnouncement)
-                                    // and the number of minutes specified in the "interval" has elapsed
-                                    && ((minutesSinceLastAnnouncement >= getAnnouncementFrequency())
-                                    // or the "alignment" option is enabled and the current minute is a multiple of the "interval"
-                                    || (alignment.isChecked()
-                                    && (minuteOfHour % getAnnouncementFrequency() == 0)))) {
-                                try {
-                                    makeAnnouncement();
-                                    soundHeardSinceLastId.setText("No");
-                                } catch (InterruptedException e) {
-                                    Toast.makeText(getApplicationContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
-                                }
-                            }
-
-                            TextView timeSinceLastIDTextView = findViewById(R.id.timeSinceLastID);
-                            timeSinceLastIDTextView.setText(String.valueOf((int) minutesSinceLastAnnouncement));
-                        }
-                        handler.postDelayed(this, 1000); // Check every second
-                    }
-                }
-            }, 1000); // Start after 1 second
-        } catch (IOException e) {
-            e.printStackTrace();
         }
-    }
-
-    private void stopRecording() {
-        timestampTextView.setText("Stopped recording.");
-        currentAmplitude.setText("");
-
-        if (mediaRecorder != null) {
-            // Release the WakeLock when stopping the recording
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
-            }
-
-            mediaRecorder.stop();
-            mediaRecorder.release();
-            mediaRecorder = null;
-        }
-    }
-
-    private double getAmplitude() {
-        if (mediaRecorder != null) {
-            return mediaRecorder.getMaxAmplitude();
-        }
-        return 0;
     }
 
     @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (audioTrack != null) {
-            audioTrack.release();
-            audioTrack = null;
-        }
+    protected void onStart() {
+        super.onStart();
+        bindService(new Intent(this, SoundDetectionService.class), serviceConnection, Context.BIND_AUTO_CREATE);
     }
 
-    private void startForegroundService() {
-        Intent serviceIntent = new Intent(this, SoundDetectionService.class);
-        PendingIntent pendingIntent;
-        int requestCode = 42;
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (service != null) {
+            service.setStateListener(null);
+            service = null;
+        }
+        unbindService(serviceConnection);
+    }
 
-        // Create the PendingIntent using the appropriate flag based on the API level
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Use FLAG_IMMUTABLE for Android S and above
-            pendingIntent = PendingIntent.getForegroundService(this, requestCode, serviceIntent, PendingIntent.FLAG_IMMUTABLE);
+    private void startListening() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, R.string.microphone_permission_needed, Toast.LENGTH_LONG).show();
+            ActivityCompat.requestPermissions(this, permissions, REQUEST_RECORD_AUDIO_PERMISSION);
+            return;
+        }
+        ContextCompat.startForegroundService(this, new Intent(this, SoundDetectionService.class));
+    }
+
+    /**
+     * Display what the service is doing.
+     */
+    private void showState() {
+        boolean listening = service != null && service.isListening();
+        findViewById(R.id.stopButton).setEnabled(listening);
+        findViewById(R.id.startButton).setEnabled(service != null && !listening);
+        ((TextView) findViewById(R.id.statusTextView)).setText(getStatus());
+
+        if (!listening) {
+            currentAmplitude.setText("");
+            return;
+        }
+
+        currentAmplitude.setText("Current Amplitude: " + service.getLevel());
+        soundHeardSinceLastId.setText(service.isSoundHeardSinceLastIdentification() ? "Yes" : "No");
+
+        long minutes = service.getMinutesSinceLastIdentification();
+        ((TextView) findViewById(R.id.timeSinceLastID))
+                .setText(minutes < 0 ? getString(R.string.never) : String.valueOf(minutes));
+
+        TextView minutesAgo = findViewById(R.id.minutesAgo);
+        long timeOfLastSound = service.getTimeOfLastSound();
+        if (timeOfLastSound == 0) {
+            timestampTextView.setText(R.string.never);
+            minutesAgo.setText("");
         } else {
-            // For older versions, use the default flag
-            pendingIntent = PendingIntent.getService(this, requestCode, serviceIntent, 0);
-        }
-
-        // Use the PendingIntent to start the foreground service
-        try {
-            pendingIntent.send();
-        } catch (PendingIntent.CanceledException e) {
-            e.printStackTrace();
+            String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                    .format(new Date(timeOfLastSound));
+            timestampTextView.setText(timestamp + "\nAmplitude: " + service.getLevelOfLastSound()
+                    + "\tThreshold: " + settings.getThreshold());
+            minutesAgo.setText("(" + (System.currentTimeMillis() - timeOfLastSound) / 1000 / 60 + " minutes ago.)");
         }
     }
 
-    private void stopForegroundService() {
-        Intent serviceIntent = new Intent(this, SoundDetectionService.class);
-        stopService(serviceIntent);
+    private String getStatus() {
+        if (service != null && service.getProblem() != null) {
+            return service.getProblem();
+        }
+        if (service != null && service.isListening()) {
+            return getString(R.string.listening);
+        }
+        // The user didn't stop it, so Android must have done
+        if (service != null && settings.isListeningWanted()) {
+            return getString(R.string.listening_interrupted);
+        }
+        return getString(R.string.not_listening);
     }
 }
