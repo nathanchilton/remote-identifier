@@ -250,6 +250,8 @@ public class SoundDetectionService extends Service {
         microphoneProblem = getString(R.string.microphone_unavailable, message);
         scheduler.onUnknown();
         handler.postDelayed(openMicrophone, MICROPHONE_RETRY_DELAY);
+        // The radio can still transmit, so an identification which can't wait for a pause is made on time
+        identifyIfDue();
         updateNotification();
         notifyStateListener();
     }
@@ -265,13 +267,17 @@ public class SoundDetectionService extends Service {
         } else {
             onSound(peak > settings.getThreshold());
         }
+        identifyIfDue();
+        updateNotification();
+        notifyStateListener();
+    }
+
+    private void identifyIfDue() {
         if (!announcer.isBusy() && scheduler.isDue(now(), settings.getAnnouncementFrequency(), settings.isTimeAlignmentEnabled(),
                 Calendar.getInstance().get(Calendar.MINUTE), settings.isIdentifyWhenBusyEnabled())) {
             long overdue = scheduler.getOverdue(now(), settings.getAnnouncementFrequency()) / 1000;
             announce(overdue > 0 ? getString(R.string.log_late, overdue) : "");
         }
-        updateNotification();
-        notifyStateListener();
     }
 
     private void onSound(boolean loud) {
