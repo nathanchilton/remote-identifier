@@ -54,6 +54,8 @@ public class MainActivity extends AppCompatActivity {
     int ONE_THOUSAND_MILLISECONDS = 1000;
     int THIRTY_SECONDS = 30 * ONE_THOUSAND_MILLISECONDS;
     private boolean permissionToRecordAccepted = false;
+    private boolean isRecording = false;
+    private boolean serviceStarted = false;
     private MediaRecorder mediaRecorder;
     private TextView timestampTextView;
     private long timeOfLastAnnouncement = 0;
@@ -349,6 +351,7 @@ public class MainActivity extends AppCompatActivity {
 
             mediaRecorder.prepare();
             mediaRecorder.start();
+            isRecording = true;
 
             final Handler handler = new Handler(getMainLooper());
             handler.postDelayed(new Runnable() {
@@ -422,7 +425,14 @@ public class MainActivity extends AppCompatActivity {
                 wakeLock.release();
             }
 
-            mediaRecorder.stop();
+            if (isRecording) {
+                try {
+                    mediaRecorder.stop();
+                } catch (RuntimeException e) {
+                    e.printStackTrace();
+                }
+                isRecording = false;
+            }
             mediaRecorder.release();
             mediaRecorder = null;
         }
@@ -438,8 +448,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        stopRecording();
-        stopForegroundService();
+        if (!isChangingConfigurations()) {
+            if (mediaRecorder != null) {
+                stopRecording();
+            }
+            if (serviceStarted) {
+                stopForegroundService();
+            }
+        }
         if (textToSpeech != null) {
             textToSpeech.stop();
             textToSpeech.shutdown();
@@ -468,6 +484,7 @@ public class MainActivity extends AppCompatActivity {
         // Use the PendingIntent to start the foreground service
         try {
             pendingIntent.send();
+            serviceStarted = true;
         } catch (PendingIntent.CanceledException e) {
             e.printStackTrace();
         }
@@ -476,5 +493,6 @@ public class MainActivity extends AppCompatActivity {
     private void stopForegroundService() {
         Intent serviceIntent = new Intent(this, SoundDetectionService.class);
         stopService(serviceIntent);
+        serviceStarted = false;
     }
 }

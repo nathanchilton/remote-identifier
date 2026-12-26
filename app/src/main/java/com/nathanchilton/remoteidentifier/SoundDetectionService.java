@@ -84,6 +84,7 @@ public class SoundDetectionService extends Service {
 
         // Create the notification
         Intent notificationIntent = new Intent(this, MainActivity.class);
+        notificationIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
         int requestCode = 42;
         PendingIntent pendingIntent = PendingIntent.getActivity(
