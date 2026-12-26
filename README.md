@@ -48,3 +48,18 @@ keyPassword=...
 ```
 
 On a build server, set the environment variables `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` instead.
+
+### Publishing with GitHub Actions
+Pushing a version tag runs the [Release workflow](.github/workflows/release.yml), which runs the tests, builds a signed APK, and publishes it as a GitHub release.
+
+1. Update `versionMajor`, `versionMinor` and `versionPatch` in `app/build.gradle`, and commit the change.
+2. Push a tag which matches that version. The workflow stops without publishing if they differ.
+
+```
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+To check the build and the signing key without publishing, use `Run workflow` on the workflow's page in the Actions tab.
+
+The workflow reads the key from these repository secrets: `RELEASE_KEYSTORE_BASE64` (the output of `base64 -i release.jks`), `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. GitHub can't show a secret after it is saved, so keep your own copy of the key.

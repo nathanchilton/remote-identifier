@@ -1,0 +1,76 @@
+name: Release
+
+# Pushing a tag such as v1.0.1 publishes a GitHub release with a signed APK.
+# Running it by hand (Actions > Release > Run workflow) builds and checks the
+# signed APK without publishing anything.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # to create the release
+    steps:
+      # Actions are pinned to a commit because this job can read the signing key
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Test and lint
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+
+      - name: Build the signed APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+        run: |
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is not set"
+              exit 1
+            fi
+          done
+          trap 'rm -f "$RELEASE_STORE_FILE"' EXIT
+          (umask 077; printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_STORE_FILE")
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Check the APK
+        id: apk
+        run: |
+          build_tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          version=$("$build_tools/aapt2" dump badging "$apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but app/build.gradle says the version is $version"
+            exit 1
+          fi
+          mv "$apk" "$RUNNER_TEMP/remote-identifier-$version.apk"
+          echo "path=$RUNNER_TEMP/remote-identifier-$version.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: gh release create "$GITHUB_REF_NAME" "$APK" --verify-tag --generate-notes
