@@ -94,7 +94,7 @@ public class IdentificationSchedulerTest {
     @Test
     public void restoresWhatWasOwedBeforeARestart() {
         now = 20 * MINUTE;
-        scheduler.restore(now - 11 * MINUTE, true);
+        scheduler.restore(now - 11 * MINUTE, now - 5 * MINUTE);
         assertTrue(scheduler.isOwed());
         quiet(3 * SECOND);
         assertTrue(lastDue > 0);
@@ -196,7 +196,7 @@ public class IdentificationSchedulerTest {
     }
 
     private boolean isDueAfter(long elapsed, int minutes) {
-        scheduler.restore(now, true);
+        scheduler.restore(now, now);
         for (long i = 0; i < elapsed; i += STEP) {
             scheduler.onSample(now + i, STEP, false);
         }
@@ -236,9 +236,19 @@ public class IdentificationSchedulerTest {
     @Test
     public void restartBeforeTheFirstIdentificationIsNotReportedAsLate() {
         IdentificationScheduler restarted = new IdentificationScheduler();
-        restarted.restore(IdentificationScheduler.NEVER, true);
-        assertEquals(0, restarted.getOverdue(100_000, 10));
+        restarted.restore(IdentificationScheduler.NEVER, 90_000);
+        assertTrue(restarted.getOverdue(100_000, 10) <= 0);
         restarted.onSample(100_000, 2000, false);
         assertTrue(restarted.isDue(102_000, 10, false, 5, false));
+    }
+
+    @Test
+    public void restartDuringAConversationAfterALongSilenceIsNotReportedAsLate() {
+        now = 5 * 60 * MINUTE;
+        scheduler.restore(0, now - 5 * SECOND);
+        assertTrue(scheduler.getOverdue(now, interval) <= 0);
+        evenIfBusy = true;
+        talk(MINUTE);
+        assertEquals(-1, lastDue); // the first transmission isn't interrupted
     }
 }

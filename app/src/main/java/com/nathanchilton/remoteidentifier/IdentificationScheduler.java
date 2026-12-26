@@ -26,11 +26,15 @@ class IdentificationScheduler {
     private long retryDelay = 0;
     private long retryTime = NEVER;
 
-    /** Continue from the state which was saved by an earlier instance. */
-    void restore(long lastIdentification, boolean owed) {
+    /**
+     * Continue from the state which was saved by an earlier instance.
+     *
+     * @param owedSince when the first transmission since the last identification was heard, or NEVER
+     */
+    void restore(long lastIdentification, long owedSince) {
         this.lastIdentification = lastIdentification;
-        this.owed = owed;
-        owedSince = NEVER;
+        this.owedSince = owedSince;
+        owed = owedSince != NEVER;
         quietDuration = 0;
         tailDuration = 0;
         retryDelay = 0;
@@ -91,12 +95,7 @@ class IdentificationScheduler {
      * then, whichever is later.
      */
     long getOverdue(long now, int intervalMinutes) {
-        long start = Math.max(lastIdentification, owedSince);
-        if (start == NEVER) {
-            // Restarted before the first identification, so it's due but not known to be late
-            return 0;
-        }
-        return now - start - intervalMinutes * MINUTE;
+        return now - Math.max(lastIdentification, owedSince) - intervalMinutes * MINUTE;
     }
 
     void onIdentified(long now) {

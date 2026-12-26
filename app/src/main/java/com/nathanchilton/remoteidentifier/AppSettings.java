@@ -65,18 +65,19 @@ class AppSettings {
         return preferences.getLong("lastIdentificationTime", 0);
     }
 
-    boolean isIdentificationOwed() {
-        return preferences.getBoolean("identificationOwed", false);
+    /** The wall clock time of the first transmission since the last identification, or 0 if there has not been one. */
+    long getIdentificationOwedSince() {
+        return preferences.getLong("identificationOwedSince", 0);
     }
 
-    void setIdentificationOwed(boolean owed) {
-        preferences.edit().putBoolean("identificationOwed", owed).apply();
+    void setIdentificationOwedSince(long wallClockTime) {
+        preferences.edit().putLong("identificationOwedSince", wallClockTime).apply();
     }
 
     void saveIdentification(long wallClockTime) {
         preferences.edit()
                 .putLong("lastIdentificationTime", wallClockTime)
-                .putBoolean("identificationOwed", false)
+                .putLong("identificationOwedSince", 0)
                 .apply();
     }
 }

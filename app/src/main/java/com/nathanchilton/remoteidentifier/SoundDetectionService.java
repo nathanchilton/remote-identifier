@@ -123,7 +123,7 @@ public class SoundDetectionService extends Service {
             return START_NOT_STICKY;
         }
 
-        startListening(restarted);
+        startListening();
         return START_STICKY;
     }
 
@@ -178,14 +178,15 @@ public class SoundDetectionService extends Service {
         }
     }
 
-    private void startListening(boolean restarted) {
+    private void startListening() {
         if (listening) {
             return;
         }
         listening = true;
+        // Do this first, because it depends on whether the user stopped listening
+        restoreSchedule();
         settings.setListeningWanted(true);
         getSystemService(NotificationManager.class).cancel(STOPPED_NOTIFICATION_ID);
-        restoreSchedule(restarted);
         if (wakeLock != null && !wakeLock.isHeld()) {
             wakeLock.acquire();
         }
@@ -203,16 +204,18 @@ public class SoundDetectionService extends Service {
         notifyStateListener();
     }
 
-    private void restoreSchedule(boolean restarted) {
-        long lastIdentification = IdentificationScheduler.NEVER;
-        long elapsed = System.currentTimeMillis() - settings.getLastIdentificationTime();
-        if (settings.getLastIdentificationTime() > 0 && elapsed >= 0) {
-            lastIdentification = now() - elapsed;
-        }
+    private void restoreSchedule() {
         // Anything heard before the user last pressed stop is over and done with
-        boolean owed = restarted && settings.isIdentificationOwed();
-        settings.setIdentificationOwed(owed);
-        scheduler.restore(lastIdentification, owed);
+        if (!settings.isListeningWanted()) {
+            settings.setIdentificationOwedSince(0);
+        }
+        long owedSince = settings.getIdentificationOwedSince();
+        long owedFor = System.currentTimeMillis() - owedSince;
+        long elapsed = System.currentTimeMillis() - settings.getLastIdentificationTime();
+        scheduler.restore(
+                settings.getLastIdentificationTime() > 0 && elapsed >= 0 ? now() - elapsed : IdentificationScheduler.NEVER,
+                // still owed if the clock was put back, but then it isn't known for how long
+                owedSince > 0 ? now() - Math.max(owedFor, 0) : IdentificationScheduler.NEVER);
     }
 
     private void openMicrophone() {
@@ -279,7 +282,7 @@ public class SoundDetectionService extends Service {
             levelOfLastSound = level;
         }
         if (scheduler.isOwed() != wasOwed) {
-            settings.setIdentificationOwed(scheduler.isOwed());
+            settings.setIdentificationOwedSince(System.currentTimeMillis());
         }
     }
 
