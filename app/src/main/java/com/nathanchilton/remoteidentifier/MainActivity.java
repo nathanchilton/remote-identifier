@@ -54,6 +54,8 @@ public class MainActivity extends AppCompatActivity {
     int ONE_THOUSAND_MILLISECONDS = 1000;
     int THIRTY_SECONDS = 30 * ONE_THOUSAND_MILLISECONDS;
     private boolean permissionToRecordAccepted = false;
+    private boolean isRecording = false;
+    private boolean serviceStarted = false;
     private MediaRecorder mediaRecorder;
     private TextView timestampTextView;
     private long timeOfLastAnnouncement = 0;
@@ -237,7 +239,10 @@ public class MainActivity extends AppCompatActivity {
     private int getAnnouncementFrequency() {
         int howManyMinutes = DEFAULT_ANNOUNCEMENT_FREQUENCY;
         try {
-            howManyMinutes = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            int parsed = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            if (parsed > 0) {
+                howManyMinutes = parsed;
+            }
         } catch (Exception e) {
             System.out.println("Failed to parse value for announcementFrequency:\n" + e.getMessage());
             e.printStackTrace();
@@ -273,7 +278,7 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_RECORD_AUDIO_PERMISSION) {
-            permissionToRecordAccepted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            permissionToRecordAccepted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         }
         if (!permissionToRecordAccepted) {
             finish();
@@ -302,6 +307,11 @@ public class MainActivity extends AppCompatActivity {
             generatedSnd[idx++] = (byte) ((val & 0xff00) >>> 8);
         }
 
+        if (audioTrack != null) {
+            audioTrack.release();
+            audioTrack = null;
+        }
+
         // Play the generated sound
         audioTrack = new AudioTrack.Builder()
                 .setAudioFormat(new AudioFormat.Builder()
@@ -325,7 +335,9 @@ public class MainActivity extends AppCompatActivity {
 
         final EditText thresholdEditText = findViewById(R.id.thresholdEditText);
 
-        mediaRecorder = new MediaRecorder(this);
+        mediaRecorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? new MediaRecorder(this)
+                : new MediaRecorder();
         mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
         mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP);
         mediaRecorder.setOutputFile(filePath);
@@ -339,6 +351,7 @@ public class MainActivity extends AppCompatActivity {
 
             mediaRecorder.prepare();
             mediaRecorder.start();
+            isRecording = true;
 
             final Handler handler = new Handler(getMainLooper());
             handler.postDelayed(new Runnable() {
@@ -412,7 +425,14 @@ public class MainActivity extends AppCompatActivity {
                 wakeLock.release();
             }
 
-            mediaRecorder.stop();
+            if (isRecording) {
+                try {
+                    mediaRecorder.stop();
+                } catch (RuntimeException e) {
+                    e.printStackTrace();
+                }
+                isRecording = false;
+            }
             mediaRecorder.release();
             mediaRecorder = null;
         }
@@ -428,6 +448,19 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (!isChangingConfigurations()) {
+            if (mediaRecorder != null) {
+                stopRecording();
+            }
+            if (serviceStarted) {
+                stopForegroundService();
+            }
+        }
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
         if (audioTrack != null) {
             audioTrack.release();
             audioTrack = null;
@@ -451,6 +484,7 @@ public class MainActivity extends AppCompatActivity {
         // Use the PendingIntent to start the foreground service
         try {
             pendingIntent.send();
+            serviceStarted = true;
         } catch (PendingIntent.CanceledException e) {
             e.printStackTrace();
         }
@@ -459,5 +493,6 @@ public class MainActivity extends AppCompatActivity {
     private void stopForegroundService() {
         Intent serviceIntent = new Intent(this, SoundDetectionService.class);
         stopService(serviceIntent);
+        serviceStarted = false;
     }
 }
