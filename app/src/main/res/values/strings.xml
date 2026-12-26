@@ -1,3 +1,26 @@
 <resources>
     <string name="app_name">RemoteID</string>
+    <string name="listening">Listening…</string>
+    <string name="not_listening">Not listening.</string>
+    <string name="listening_stopped">Listening stopped</string>
+    <string name="listening_interrupted">The repeater is not being identified. Open the app and press Start Listening.</string>
+    <string name="microphone_unavailable">Can\'t hear the radio, retrying: %1$s</string>
+    <string name="microphone_silenced">Can\'t hear the radio: Android or another app is blocking the microphone</string>
+    <string name="microphone_permission_needed">The microphone permission is needed to listen to the radio</string>
+    <string name="never">Never</string>
+    <string name="identification_failed">Identification failed: %1$s</string>
+    <string name="no_identification_text">There is no identification message to say</string>
+    <string name="media_volume_is_off">The media volume is off</string>
+    <string name="speech_engine_unavailable">The text-to-speech engine is missing or did not start</string>
+    <string name="speech_failed">The text-to-speech engine reported error %1$d</string>
+    <string name="speech_interrupted">The announcement was interrupted</string>
+    <string name="speech_timed_out">The text-to-speech engine did not finish</string>
+    <string name="identification_log">Identification Log</string>
+    <string name="log_identified">Identified</string>
+    <string name="log_failed">FAILED</string>
+    <string name="log_manual">Test Speech was pressed</string>
+    <string name="log_late">%1$d seconds late</string>
+    <string name="log_not_resumed">Listening stopped, because Android didn\'t allow it to resume</string>
+    <string name="log_empty">Nothing has been identified yet.</string>
+    <string name="log_unreadable">The log could not be read: %1$s</string>
 </resources>
