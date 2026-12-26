@@ -7,6 +7,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -49,7 +50,11 @@ class IdentificationLog {
         Entry entry = new Entry(time, successful, detail.replaceAll("\\s+", " "));
         List<Entry> entries = read();
         if (entries.size() < maximumEntries) {
+            boolean unfinished = endsWithUnfinishedLine();
             try (Writer writer = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
+                if (unfinished) {
+                    writer.write("\n");
+                }
                 write(writer, entry);
             }
             return;
@@ -86,6 +91,16 @@ class IdentificationLog {
             }
         }
         return entries;
+    }
+
+    private boolean endsWithUnfinishedLine() throws IOException {
+        if (file.length() == 0) {
+            return false;
+        }
+        try (RandomAccessFile reader = new RandomAccessFile(file, "r")) {
+            reader.seek(reader.length() - 1);
+            return reader.read() != '\n';
+        }
     }
 
     private static void write(Writer writer, Entry entry) throws IOException {

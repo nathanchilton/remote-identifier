@@ -61,4 +61,17 @@ public class IdentificationLogTest {
         log.add(3000, true, "");
         assertEquals(2, log.read().size());
     }
+
+    @Test
+    public void anUnfinishedLineDoesNotSpoilTheNextEntry() throws IOException {
+        IdentificationLog log = new IdentificationLog(folder.getRoot());
+        log.add(1000, true, "");
+        try (FileOutputStream stream = new FileOutputStream(new File(folder.getRoot(), "identifications.log"), true)) {
+            stream.write("2000\tO".getBytes());
+        }
+        log.add(3000, true, "");
+        List<IdentificationLog.Entry> entries = log.read();
+        assertEquals(3000, entries.get(entries.size() - 1).time);
+        assertTrue(entries.get(entries.size() - 1).successful);
+    }
 }
