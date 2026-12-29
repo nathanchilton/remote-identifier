@@ -225,7 +225,10 @@ public class MainActivity extends AppCompatActivity {
     private int getAnnouncementFrequency() {
         int howManyMinutes = AppSettings.DEFAULT_ANNOUNCEMENT_FREQUENCY;
         try {
-            howManyMinutes = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            int parsed = Integer.parseInt(announcementFrequencyEditText.getText().toString());
+            if (parsed > 0) {
+                howManyMinutes = parsed;
+            }
         } catch (Exception e) {
             System.out.println("Failed to parse value for announcementFrequency:\n" + e.getMessage());
             e.printStackTrace();
